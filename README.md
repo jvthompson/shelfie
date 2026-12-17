@@ -16,8 +16,9 @@ in half-star steps, and choose exactly what the world can see.
   included. Your notes are never shown to anyone but you. [How it works](#privacy-model)
 - **Metadata and artwork from public sources.** Search [Open Library](https://openlibrary.org)
   (books), [TMDB](https://www.themoviedb.org) (movies & TV), [IGDB](https://www.igdb.com) (games), and
-  optionally [Google Books](https://books.google.com). Pick a result and the details and cover are filled
-  in. You can also enter items by hand and upload your own cover.
+  optionally [Google Books](https://books.google.com). Results appear as a grid of large covers; select
+  one to see its details (genres, runtime, description...) in a sidebar, then add it and the details and cover
+  are filled in. You can also enter items by hand and upload your own cover.
 - **Half-star ratings,** from ½ to 5 stars. Click, use the keyboard, or drag a finger across the stars.
 - **Dark mode by default,** with a light-mode toggle that remembers your choice.
 - **Works on your phone.** Responsive layout with bottom navigation, and installable as an app
@@ -27,7 +28,7 @@ in half-star steps, and choose exactly what the world can see.
 
 |  |  |
 |---|---|
-| ![Searching TMDB for a film](docs/screenshots/desktop-search-dark.jpg) | ![The light theme](docs/screenshots/desktop-shelf-light.jpg) |
+| ![Browsing TMDB results: a grid of covers with a details sidebar](docs/screenshots/desktop-search-dark.jpg) | ![The light theme](docs/screenshots/desktop-shelf-light.jpg) |
 | ![On a phone](docs/screenshots/mobile-shelf-dark.jpg) | ![Editing an item on a phone](docs/screenshots/mobile-editor-dark.jpg) |
 
 ## Quick start

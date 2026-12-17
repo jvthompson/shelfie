@@ -50,6 +50,18 @@ export interface LookupResult {
   coverUrl?: string; // small thumbnail, for the result list only
 }
 
+/** Full details for one search result, fetched when it is selected in the add-item dialog. */
+export interface LookupDetails {
+  provider: string;
+  id: string;
+  type: CollectionType;
+  title: string;
+  year: number | null;
+  creator: string;
+  summary?: string;
+  metadata: Record<string, unknown>;
+}
+
 export type LookupConfig = Record<"book" | "movie" | "game", { name: string; label: string }[]>;
 
 export interface PublicUser {
@@ -166,6 +178,8 @@ export const api = {
   deleteCover: (id: number) => request<Item>("DELETE", `/items/${id}/cover`),
 
   lookupConfig: () => get<LookupConfig>("/lookup/config"),
+  lookupDetails: (provider: string, id: string) =>
+    get<LookupDetails>(`/lookup/details?${new URLSearchParams({ provider, id })}`),
   lookup: (type: CollectionType, q: string) =>
     get<{ results: LookupResult[]; errors: { provider: string; message: string }[] }>(
       `/lookup?${new URLSearchParams({ type, q })}`,

@@ -157,7 +157,11 @@ test("search a provider, pick a result, and its cover is cached", async ({ page 
   await expect(results).toBeVisible();
   // Thumbnails come straight from the provider's image host, so the CSP must allow it.
   await expect.poll(() => results.locator("img").first().evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-  await results.getByRole("button", { name: /^Alien/ }).filter({ hasText: "1979" }).first().click();
+  await results.getByRole("button", { name: "Alien (1979)" }).click();
+  // The sidebar shows the details (the director comes from a second, details request).
+  const side = page.getByRole("complementary", { name: "Details" });
+  await expect(side).toContainText("Ridley Scott");
+  await side.getByRole("button", { name: "Add this one" }).click();
 
   await expect(page.getByLabel("Title")).toHaveValue("Alien");
   await expect(page.getByLabel("Year")).toHaveValue("1979");

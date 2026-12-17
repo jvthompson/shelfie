@@ -86,7 +86,7 @@ func (o *OpenLibrary) Search(ctx context.Context, q string) ([]Result, error) {
 			r.Year = &y
 		}
 		if d.CoverID > 0 {
-			r.CoverURL = fmt.Sprintf("%s/b/id/%d-M.jpg", o.coversBase, d.CoverID)
+			r.CoverURL = fmt.Sprintf("%s/b/id/%d-L.jpg", o.coversBase, d.CoverID)
 		}
 		out = append(out, r)
 	}

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import StarRating from "../components/StarRating";
+import { describeMetadata } from "../itemInfo";
 import { errMessage } from "../lib";
 import NotFound from "./NotFound";
 
@@ -14,11 +15,7 @@ export default function PublicItem() {
   if (!q.data) return <p className="text-slate-500">Loading…</p>;
 
   const { item, user } = q.data;
-  const meta = item.metadata as { description?: string; genres?: string[]; subjects?: string[]; categories?: string[]; platforms?: string[] };
-  const description = typeof meta.description === "string" ? meta.description : "";
-  const tags = [...(meta.genres ?? []), ...(meta.categories ?? []), ...(meta.platforms ?? []), ...(meta.subjects ?? []).slice(0, 8)].filter(
-    (t): t is string => typeof t === "string",
-  );
+  const { description, tags, facts } = describeMetadata(item.metadata);
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <Link to={`/u/${user.username}`} className="text-sm text-slate-500 hover:underline dark:text-slate-400">
@@ -37,6 +34,7 @@ export default function PublicItem() {
             <StarRating value={item.rating} size={24} />
             <span className="text-sm text-slate-500">{item.rating === null ? "Not rated" : `${item.rating} / 5`}</span>
           </div>
+          {facts.length > 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{facts.join(" · ")}</p>}
           {item.coverUrl && (
             <img src={item.coverUrl} alt="" className="h-48 w-auto rounded-lg object-cover sm:hidden" />
           )}

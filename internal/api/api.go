@@ -91,6 +91,7 @@ func (s *Server) Routes() http.Handler {
 		r.Delete("/items/{id}/cover", s.handleDeleteCover)
 		r.Get("/lookup/config", s.handleLookupConfig)
 		r.Get("/lookup", s.handleLookup)
+		r.Get("/lookup/details", s.handleLookupDetails)
 	})
 
 	// Cover images: anonymous viewers allowed; access is decided per item in the handler.

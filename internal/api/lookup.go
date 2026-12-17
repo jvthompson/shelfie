@@ -15,6 +15,15 @@ type providerInfo struct {
 	Label string `json:"label"`
 }
 
+// allowLookup applies the per-user limit shared by searches and detail lookups.
+func (s *Server) allowLookup(w http.ResponseWriter, r *http.Request) bool {
+	if !s.lookupLim.allow(strconv.FormatInt(userFrom(r.Context()).ID, 10)) {
+		writeError(w, http.StatusTooManyRequests, "too many searches, slow down")
+		return false
+	}
+	return true
+}
+
 // handleLookupConfig tells the UI which lookup sources exist for each collection type, so
 // it can hide search where nothing is configured.
 func (s *Server) handleLookupConfig(w http.ResponseWriter, r *http.Request) {
@@ -29,9 +38,7 @@ func (s *Server) handleLookupConfig(w http.ResponseWriter, r *http.Request) {
 
 // handleLookup searches the metadata providers for a collection type.
 func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request) {
-	u := userFrom(r.Context())
-	if !s.lookupLim.allow(strconv.FormatInt(u.ID, 10)) {
-		writeError(w, http.StatusTooManyRequests, "too many searches, slow down")
+	if !s.allowLookup(w, r) {
 		return
 	}
 	typ := r.URL.Query().Get("type")
@@ -97,4 +104,52 @@ func (s *Server) fetchCover(ctx context.Context, coverURL string) *string {
 		return nil
 	}
 	return &name
+}
+
+// lookupDetails is what the add-item dialog shows about a search result: the same record
+// the server uses when the item is saved, minus anything about images (the browser already
+// has the thumbnail, and covers are always downloaded by the server, never the client).
+type lookupDetails struct {
+	Provider string         `json:"provider"`
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Title    string         `json:"title"`
+	Year     *int           `json:"year"`
+	Creator  string         `json:"creator"`
+	Summary  string         `json:"summary,omitempty"`
+	Metadata map[string]any `json:"metadata"`
+}
+
+// handleLookupDetails returns full details for one search result (genres, runtime,
+// platforms, description...) so the dialog can show them before the item is added.
+func (s *Server) handleLookupDetails(w http.ResponseWriter, r *http.Request) {
+	if !s.allowLookup(w, r) {
+		return
+	}
+	prov, ok := s.providers.Get(r.URL.Query().Get("provider"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "unknown lookup source")
+		return
+	}
+	id := r.URL.Query().Get("id")
+	if id == "" || len(id) > 64 {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	d, err := prov.Details(ctx, id)
+	if err != nil {
+		s.log.Warn("lookup details failed", "provider", prov.Name(), "err", err)
+		writeError(w, http.StatusBadGateway, prov.Label()+" didn't respond.")
+		return
+	}
+	meta := d.Metadata
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	writeJSON(w, http.StatusOK, lookupDetails{
+		Provider: d.Provider, ID: d.ID, Type: d.Type, Title: d.Title, Year: d.Year,
+		Creator: d.Creator, Summary: d.Summary, Metadata: meta,
+	})
 }

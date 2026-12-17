@@ -87,7 +87,7 @@ func (t *TMDB) Search(ctx context.Context, q string) ([]Result, error) {
 			res.Metadata = map[string]any{"kind": "tv"}
 		}
 		if r.Poster != "" {
-			res.CoverURL = t.imgBase + "/w185" + r.Poster
+			res.CoverURL = t.imgBase + "/w342" + r.Poster
 		}
 		out = append(out, res)
 	}

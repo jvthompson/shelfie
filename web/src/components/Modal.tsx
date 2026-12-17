@@ -4,11 +4,13 @@ interface Props {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** A roomier dialog, for content with two columns. */
+  wide?: boolean;
   children: React.ReactNode;
 }
 
 /** Accessible modal built on the native <dialog> element (focus trap and Esc come for free). */
-export default function Modal({ open, onClose, title, children }: Props) {
+export default function Modal({ open, onClose, title, wide = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -24,7 +26,9 @@ export default function Modal({ open, onClose, title, children }: Props) {
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()} // click on the backdrop
       aria-label={title}
-      className="m-auto w-[min(34rem,calc(100vw-1rem))] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className={`m-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
+        wide ? "w-[min(64rem,calc(100vw-1rem))]" : "w-[min(34rem,calc(100vw-1rem))]"
+      }`}
     >
       {open && (
         <div className="max-h-[85vh] overflow-y-auto p-5">

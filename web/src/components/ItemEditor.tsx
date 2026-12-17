@@ -15,43 +15,61 @@ interface Props {
 }
 
 export default function ItemEditor({ collection, item, open, onClose }: Props) {
+  // The search step needs room for a grid and a sidebar; the form step does not.
+  const [wide, setWide] = useState(false);
   // Re-mount the form whenever a different item (or none) is opened so state resets.
   return (
-    <Modal open={open} onClose={onClose} title={item ? "Edit item" : "Add item"}>
-      <Flow key={item?.id ?? "new"} collection={collection} item={item} onClose={onClose} />
+    <Modal open={open} onClose={onClose} title={item ? "Edit item" : "Add item"} wide={wide}>
+      <Flow key={item?.id ?? "new"} collection={collection} item={item} onClose={onClose} onWide={setWide} />
     </Modal>
   );
 }
 
 /** New items start with a metadata search (when a source exists); editing goes straight to the form. */
-function Flow({ collection, item, onClose }: Omit<Props, "open">) {
+function Flow({ collection, item, onClose, onWide }: Omit<Props, "open"> & { onWide: (wide: boolean) => void }) {
   const config = useQuery({ queryKey: ["lookupConfig"], queryFn: api.lookupConfig, staleTime: Infinity });
   const sources = collection.type === "custom" ? [] : (config.data?.[collection.type] ?? []);
+  const hasSearch = !item && sources.length > 0;
   const [step, setStep] = useState<"search" | "form">(item ? "form" : "search");
   const [picked, setPicked] = useState<LookupResult | null>(null);
+  const searching = hasSearch && step === "search";
+
+  useEffect(() => {
+    onWide(searching);
+    return () => onWide(false);
+  }, [searching, onWide]);
 
   if (!item && step === "search" && config.isLoading) return <p className="text-slate-500">Loading…</p>;
-  if (!item && step === "search" && sources.length > 0) {
-    return (
-      <LookupSearch
-        type={collection.type}
-        sources={sources.map((s) => s.label)}
-        onPick={(r) => {
-          setPicked(r);
-          setStep("form");
-        }}
-        onManual={() => setStep("form")}
-      />
-    );
-  }
   return (
-    <Form
-      collection={collection}
-      item={item}
-      picked={picked}
-      onBack={!item && sources.length > 0 ? () => { setPicked(null); setStep("search"); } : undefined}
-      onClose={onClose}
-    />
+    <>
+      {/* Kept mounted (just hidden) while the form shows, so "Back to search" returns to the
+          same results and selection instead of starting over. */}
+      {hasSearch && (
+        <div hidden={step !== "search"}>
+          <LookupSearch
+            type={collection.type}
+            sources={sources.map((s) => s.label)}
+            onPick={(r) => {
+              setPicked(r);
+              setStep("form");
+            }}
+            onManual={() => {
+              setPicked(null);
+              setStep("form");
+            }}
+          />
+        </div>
+      )}
+      {(step === "form" || !hasSearch) && (
+        <Form
+          collection={collection}
+          item={item}
+          picked={picked}
+          onBack={hasSearch ? () => setStep("search") : undefined}
+          onClose={onClose}
+        />
+      )}
+    </>
   );
 }
 

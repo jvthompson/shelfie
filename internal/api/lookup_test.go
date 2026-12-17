@@ -355,3 +355,51 @@ func TestCoverUploadAndDelete(t *testing.T) {
 		t.Errorf("cover should be gone: %d", code)
 	}
 }
+
+func TestLookupDetails(t *testing.T) {
+	env := newLookupEnv(t)
+	alice := signup(t, env.srv.URL, "alice")
+	anon := newClient(t, env.srv.URL)
+
+	if code, _ := anon.do("GET", "/lookup/details?provider=fakebooks&id=OL1W", nil); code != http.StatusUnauthorized {
+		t.Errorf("anonymous: got %d, want 401", code)
+	}
+
+	code, out := alice.do("GET", "/lookup/details?provider=fakebooks&id=OL1W", nil)
+	if code != 200 {
+		t.Fatalf("details: %d %v", code, out)
+	}
+	meta, _ := out["metadata"].(map[string]any)
+	if out["title"] != "Provider Title" || out["creator"] != "Provider Author" || out["year"] != 1965.0 ||
+		out["provider"] != "fakebooks" || out["id"] != "OL1W" ||
+		meta["description"] != "From provider" || meta["pageCount"] != 412.0 {
+		t.Errorf("unexpected details: %v", out)
+	}
+	// The browser never gets image URLs from this endpoint: the server downloads covers itself.
+	for k := range out {
+		if strings.Contains(strings.ToLower(k), "cover") || strings.Contains(strings.ToLower(k), "image") {
+			t.Errorf("details must not expose image fields, found %q", k)
+		}
+	}
+	if strings.Contains(fmt.Sprint(out), env.coverSrv.URL) {
+		t.Errorf("cover URL leaked into the response: %v", out)
+	}
+
+	for name, path := range map[string]string{
+		"unknown provider": "/lookup/details?provider=nope&id=1",
+		"missing provider": "/lookup/details?id=1",
+		"missing id":       "/lookup/details?provider=fakebooks",
+		"huge id":          "/lookup/details?provider=fakebooks&id=" + strings.Repeat("x", 65),
+	} {
+		if code, _ := alice.do("GET", path, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", name, code)
+		}
+	}
+
+	// A failing provider yields a clear 502 without upstream details.
+	env.prov.fail = true
+	code, out = alice.do("GET", "/lookup/details?provider=fakebooks&id=OL1W", nil)
+	if code != http.StatusBadGateway || strings.Contains(fmt.Sprint(out), "boom") || !strings.Contains(fmt.Sprint(out["error"]), "Fake fakebooks") {
+		t.Errorf("provider down: %d %v", code, out)
+	}
+}

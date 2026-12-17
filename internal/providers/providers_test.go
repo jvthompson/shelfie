@@ -61,7 +61,7 @@ func TestOpenLibrarySearchAndDetails(t *testing.T) {
 	}
 	r := res[0]
 	if r.ID != "OL893415W" || r.Title != "Dune" || r.Creator != "Frank Herbert" || *r.Year != 1965 ||
-		r.CoverURL != "https://covers.example/b/id/8231856-M.jpg" || r.Provider != "openlibrary" || r.Type != "book" {
+		r.CoverURL != "https://covers.example/b/id/8231856-L.jpg" || r.Provider != "openlibrary" || r.Type != "book" {
 		t.Errorf("unexpected result: %+v", r)
 	}
 
@@ -151,7 +151,7 @@ func TestTMDBSearchDetailsAndAuthModes(t *testing.T) {
 	if len(res) != 2 || res[0].ID != "movie:348" || res[1].ID != "tv:1396" { // person filtered out
 		t.Fatalf("unexpected results: %+v", res)
 	}
-	if res[0].CoverURL != "https://img.example/t/p/w185/a.jpg" || *res[0].Year != 1979 || res[0].Type != "movie" {
+	if res[0].CoverURL != "https://img.example/t/p/w342/a.jpg" || *res[0].Year != 1979 || res[0].Type != "movie" {
 		t.Errorf("unexpected movie result: %+v", res[0])
 	}
 
