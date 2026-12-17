@@ -83,7 +83,7 @@ func TestSecurityHeaders(t *testing.T) {
 		}
 		policy := h.Get("Content-Security-Policy")
 		for _, must := range []string{"default-src 'self'", "script-src 'self'", "object-src 'none'", "frame-ancestors 'none'",
-			"https://image.tmdb.org", "https://images.igdb.com", "https://covers.openlibrary.org", "https://*.archive.org"} {
+			"https://image.tmdb.org", "https://images.igdb.com", "https://covers.openlibrary.org", "https://archive.org", "https://*.archive.org"} {
 			if !strings.Contains(policy, must) {
 				t.Errorf("CSP missing %q: %s", must, policy)
 			}

@@ -78,6 +78,31 @@ func TestOpenLibrarySearchAndDetails(t *testing.T) {
 	}
 }
 
+func TestOpenLibraryDetailsFallsBackToSearchCover(t *testing.T) {
+	srv := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/search.json":
+			if got := r.URL.Query().Get("q"); got != "key:/works/OL262758W" {
+				t.Errorf("unexpected fallback query %q", got)
+			}
+			fmt.Fprint(w, `{"docs":[{"key":"/works/OL262758W","cover_i":4242}]}`)
+		case "/works/OL262758W.json":
+			fmt.Fprint(w, `{"title":"No Covers List"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	o := NewOpenLibrary(NewClient(testUA))
+	o.base, o.coversBase, o.lim = srv.URL, "https://covers.example", fast()
+	d, err := o.Details(context.Background(), "OL262758W")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.FullCoverURL != "https://covers.example/b/id/4242-L.jpg" {
+		t.Errorf("want search-cover fallback, got %q", d.FullCoverURL)
+	}
+}
+
 func TestGoogleBooks(t *testing.T) {
 	srv := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("key") != "gb-key" {

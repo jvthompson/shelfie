@@ -20,7 +20,7 @@ func init() {
 const csp = "default-src 'self'; " +
 	"script-src 'self'; " +
 	"style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: blob: https://covers.openlibrary.org https://*.archive.org https://image.tmdb.org https://images.igdb.com https://books.google.com https://books.googleusercontent.com; " +
+	"img-src 'self' data: blob: https://covers.openlibrary.org https://archive.org https://*.archive.org https://image.tmdb.org https://images.igdb.com https://books.google.com https://books.googleusercontent.com; " +
 	"connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; " +
 	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 

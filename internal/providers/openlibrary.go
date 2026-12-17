@@ -139,6 +139,19 @@ func (o *OpenLibrary) Details(ctx context.Context, id string) (*Result, error) {
 			break
 		}
 	}
+	// Some works have no "covers" list although search shows a cover (cover_i); fall back to it.
+	if r.FullCoverURL == "" {
+		v := url.Values{"q": {"key:/works/" + id}, "limit": {"1"}, "fields": {"key,cover_i"}}
+		var sr struct {
+			Docs []struct {
+				CoverID int `json:"cover_i"`
+			} `json:"docs"`
+		}
+		if err := o.c.get(ctx, o.lim, o.base+"/search.json?"+v.Encode(), nil, &sr); err == nil &&
+			len(sr.Docs) > 0 && sr.Docs[0].CoverID > 0 {
+			r.FullCoverURL = fmt.Sprintf("%s/b/id/%d-L.jpg", o.coversBase, sr.Docs[0].CoverID)
+		}
+	}
 	// Resolve up to three author names (one request each).
 	var names []string
 	for _, a := range w.Authors {
