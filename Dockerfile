@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # --- Frontend build (skipped gracefully until web/package.json exists) ---
-FROM node:22-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /src/web
 COPY web/ ./
 RUN if [ -f package.json ]; then npm ci && npm run build; else echo "no frontend yet, using placeholder dist"; fi
