@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useMe } from "../auth";
+import { useOnline } from "../pwa";
 import { useTheme } from "../theme";
 
 function ThemeToggle() {
@@ -27,6 +28,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export default function Layout() {
   const { user } = useMe();
+  const online = useOnline();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const logout = useMutation({
@@ -73,6 +75,12 @@ export default function Layout() {
           </div>
         </div>
       </header>
+
+      {!online && (
+        <div role="status" className="bg-amber-500/20 px-4 py-2 text-center text-sm text-amber-900 dark:text-amber-200">
+          You’re offline. Shelves load when you’re back online.
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:pb-8">
         <Outlet />

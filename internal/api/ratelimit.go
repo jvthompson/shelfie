@@ -3,6 +3,7 @@ package api
 import (
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -48,13 +49,28 @@ func (l *rateLimiter) allow(key string) bool {
 	return true
 }
 
+// clientIP is the address used for rate limiting. Behind a reverse proxy every request
+// arrives from the proxy, so with TRUST_PROXY the rightmost X-Forwarded-For entry (the
+// address the proxy itself saw) is used instead. Never enable that without a proxy.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
 func (s *Server) limit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		if !s.limiter.allow(host) {
+		if !s.limiter.allow(s.clientIP(r)) {
 			writeError(w, http.StatusTooManyRequests, "too many attempts, slow down")
 			return
 		}

@@ -139,6 +139,8 @@ test("upload a cover for a manually added item", async ({ page, browser, baseURL
 // Hits the real TMDB/Open Library/IGDB APIs, so it only runs on request: E2E_LIVE=1
 test("search a provider, pick a result, and its cover is cached", async ({ page }) => {
   test.skip(!process.env.E2E_LIVE, "set E2E_LIVE=1 to call the real metadata providers");
+  const cspViolations: string[] = [];
+  page.on("console", (m) => /content security policy/i.test(m.text()) && cspViolations.push(m.text()));
   await register(page, `e2e${stamp()}`);
   await page.getByRole("button", { name: "+ New collection" }).first().click();
   await page.getByLabel("Name").fill("Live films");
@@ -150,6 +152,8 @@ test("search a provider, pick a result, and its cover is cached", async ({ page 
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("list", { name: "Search results" });
   await expect(results).toBeVisible();
+  // Thumbnails come straight from the provider's image host, so the CSP must allow it.
+  await expect.poll(() => results.locator("img").first().evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   await results.getByRole("button", { name: /^Alien/ }).filter({ hasText: "1979" }).first().click();
 
   await expect(page.getByLabel("Title")).toHaveValue("Alien");
@@ -161,4 +165,5 @@ test("search a provider, pick a result, and its cover is cached", async ({ page 
   const img = card.locator("img");
   await expect(img).toHaveAttribute("src", /^\/api\/items\/\d+\/cover\?v=/); // served by us, not hotlinked
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100);
+  expect(cspViolations).toEqual([]);
 });

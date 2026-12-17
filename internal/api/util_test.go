@@ -6,7 +6,7 @@ import (
 )
 
 func TestRatingConversion(t *testing.T) {
-	good := map[float64]int16{1: 2, 1.5: 3, 3: 6, 4.5: 9, 5: 10}
+	good := map[float64]int16{0.5: 1, 1: 2, 1.5: 3, 3: 6, 4.5: 9, 5: 10}
 	for stars, want := range good {
 		got, err := ratingToUnits(stars)
 		if err != nil || got != want {
@@ -16,7 +16,7 @@ func TestRatingConversion(t *testing.T) {
 			t.Errorf("round trip %v -> %v", stars, *back)
 		}
 	}
-	for _, bad := range []float64{0, 0.5, 0.9, 1.25, 2.7, 5.5, 6, -1} {
+	for _, bad := range []float64{0, 0.25, 0.9, 1.25, 2.7, 5.5, 6, -1} {
 		if _, err := ratingToUnits(bad); err == nil {
 			t.Errorf("ratingToUnits(%v) should fail", bad)
 		}

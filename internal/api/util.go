@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// ratingToUnits converts a star rating (1.0-5.0 in 0.5 steps) to half-star units (2-10).
+// ratingToUnits converts a star rating (0.5-5.0 in 0.5 steps) to half-star units (1-10).
 func ratingToUnits(stars float64) (int16, error) {
-	if math.IsNaN(stars) || stars < 1 || stars > 5 {
-		return 0, errors.New("rating must be between 1 and 5")
+	if math.IsNaN(stars) || stars < 0.5 || stars > 5 {
+		return 0, errors.New("rating must be between 0.5 and 5")
 	}
 	doubled := stars * 2
 	if doubled != math.Trunc(doubled) {

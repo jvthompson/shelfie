@@ -65,13 +65,18 @@ export class ApiError extends Error {
   }
 }
 
+/** fetch() rejects with an unhelpful TypeError when offline or the server is unreachable. */
+function networkError(): never {
+  throw new ApiError(0, "Can’t reach the server. Check your connection and try again.");
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
-  });
+  }).catch(networkError);
   if (res.status === 204) return undefined as T;
   let data: unknown = null;
   try {
@@ -95,7 +100,7 @@ const del = (p: string) => request<void>("DELETE", p);
 async function upload<T>(path: string, file: File): Promise<T> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" }).catch(networkError);
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Upload failed (${res.status})`);
   return data as T;

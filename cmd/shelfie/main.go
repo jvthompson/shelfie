@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -52,7 +53,7 @@ func run(log *slog.Logger) error {
 	r := chi.NewRouter()
 	// Note: no RealIP middleware; it trusts X-Forwarded-For and would let clients
 	// spoof the address used by the login rate limiter.
-	r.Use(middleware.RequestID, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.Recoverer, api.SecurityHeaders(strings.HasPrefix(cfg.PublicURL, "https://")))
 
 	store, err := images.NewStore(cfg.DataDir)
 	if err != nil {
@@ -86,17 +87,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	files := http.FileServerFS(dist)
-	r.Get("/*", func(w http.ResponseWriter, req *http.Request) {
-		p := req.URL.Path[1:]
-		if p == "" {
-			p = "index.html"
-		}
-		if _, err := fs.Stat(dist, p); err != nil {
-			req.URL.Path = "/"
-		}
-		files.ServeHTTP(w, req)
-	})
+	r.Get("/*", api.SPAHandler(dist).ServeHTTP)
 
 	srv := &http.Server{Addr: cfg.Addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

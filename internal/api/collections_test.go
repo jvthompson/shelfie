@@ -255,10 +255,17 @@ func TestRatings(t *testing.T) {
 	if code, out := alice.do("PATCH", path, map[string]any{"rating": 3.5}); code != 200 || out["rating"] != 3.5 {
 		t.Fatalf("set 3.5: %d %v", code, out)
 	}
-	for _, bad := range []any{3.3, 0, 0.5, 5.5, "four"} {
+	for _, bad := range []any{3.3, 0, 0.25, 5.5, "four"} {
 		if code, _ := alice.do("PATCH", path, map[string]any{"rating": bad}); code != http.StatusBadRequest {
 			t.Errorf("rating %v: got %d, want 400", bad, code)
 		}
+	}
+	// The lowest rating is half a star.
+	if code, out := alice.do("PATCH", path, map[string]any{"rating": 0.5}); code != 200 || out["rating"] != 0.5 {
+		t.Errorf("set 0.5: %d %v", code, out)
+	}
+	if code, out := alice.do("PATCH", path, map[string]any{"rating": 3.5}); code != 200 || out["rating"] != 3.5 {
+		t.Fatalf("reset 3.5: %d %v", code, out)
 	}
 	// Updating another field leaves the rating alone.
 	if code, out := alice.do("PATCH", path, map[string]any{"notes": "great"}); code != 200 || out["rating"] != 3.5 {

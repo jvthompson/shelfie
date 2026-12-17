@@ -26,6 +26,9 @@ type Server struct {
 	limiter *rateLimiter
 	secure  bool
 
+	publicHost string // host of PUBLIC_URL, also accepted as a request Origin
+	trustProxy bool
+
 	providers *providers.Registry
 	store     *images.Store
 	dl        *images.Downloader
@@ -37,12 +40,19 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, reg *provider
 	if reg == nil {
 		reg = providers.NewRegistry()
 	}
+	publicHost := ""
+	if u != nil {
+		publicHost = u.Host
+	}
 	return &Server{
-		cfg:     cfg,
-		pool:    pool,
-		log:     log,
-		limiter: newRateLimiter(10, 1), // burst 10, then 1 attempt/sec per IP
-		secure:  u != nil && u.Scheme == "https",
+		publicHost: publicHost,
+		cfg:        cfg,
+		pool:       pool,
+		log:        log,
+		limiter:    newRateLimiter(10, 1), // burst 10, then 1 attempt/sec per IP
+		secure:     u != nil && u.Scheme == "https",
+
+		trustProxy: cfg.TrustProxy,
 
 		providers: reg,
 		store:     store,
@@ -54,7 +64,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, reg *provider
 // Routes returns the router mounted at /api.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.sameOrigin, s.loadUser)
+	r.Use(noStore, s.sameOrigin, s.loadUser)
 
 	r.Route("/auth", func(r chi.Router) {
 		r.Get("/config", s.handleAuthConfig)
@@ -143,7 +153,7 @@ func (s *Server) sameOrigin(next http.Handler) http.Handler {
 		default:
 			if origin := r.Header.Get("Origin"); origin != "" {
 				ou, err := url.Parse(origin)
-				if err != nil || !strings.EqualFold(ou.Host, r.Host) {
+				if err != nil || !s.originAllowed(ou.Host, r.Host) {
 					writeError(w, http.StatusForbidden, "cross-origin request blocked")
 					return
 				}
@@ -206,4 +216,11 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// originAllowed reports whether a request Origin host is this site. It accepts the Host the
+// request arrived with and the host in PUBLIC_URL, so proxies that rewrite Host still work.
+func (s *Server) originAllowed(originHost, requestHost string) bool {
+	return strings.EqualFold(originHost, requestHost) ||
+		(s.publicHost != "" && strings.EqualFold(originHost, s.publicHost))
 }

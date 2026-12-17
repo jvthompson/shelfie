@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 )
 
 type Config struct {
@@ -18,6 +19,9 @@ type Config struct {
 	GoogleBooksAPIKey string
 	// UserAgent identifies this server to metadata providers (Open Library asks for a contact).
 	UserAgent string
+	// TrustProxy makes the server believe the client address in X-Forwarded-For. Enable only
+	// when running behind a reverse proxy that sets it; otherwise clients could spoof it.
+	TrustProxy bool
 }
 
 func getenv(key, def string) string {
@@ -25,6 +29,14 @@ func getenv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+func isTrue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // Load reads configuration from the environment and validates required values.
@@ -40,6 +52,7 @@ func Load() (*Config, error) {
 		IGDBClientSecret:  os.Getenv("IGDB_CLIENT_SECRET"),
 		GoogleBooksAPIKey: os.Getenv("GOOGLE_BOOKS_API_KEY"),
 		UserAgent:         getenv("USER_AGENT", "Shelfie/0.1 (self-hosted)"),
+		TrustProxy:        isTrue(os.Getenv("TRUST_PROXY")),
 	}
 	if c.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL is required")
