@@ -3,6 +3,7 @@ package api
 import (
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -71,6 +72,17 @@ func (s *Server) clientIP(r *http.Request) string {
 func (s *Server) limit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.limiter.allow(s.clientIP(r)) {
+			writeError(w, http.StatusTooManyRequests, "too many attempts, slow down")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// limitAccount throttles per signed-in user. It must run after requireUser.
+func (s *Server) limitAccount(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.accountLim.allow("acct:" + strconv.FormatInt(userFrom(r.Context()).ID, 10)) {
 			writeError(w, http.StatusTooManyRequests, "too many attempts, slow down")
 			return
 		}

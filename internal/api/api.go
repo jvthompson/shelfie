@@ -29,10 +29,11 @@ type Server struct {
 	publicHost string // host of PUBLIC_URL, also accepted as a request Origin
 	trustProxy bool
 
-	providers *providers.Registry
-	store     *images.Store
-	dl        *images.Downloader
-	lookupLim *rateLimiter
+	providers  *providers.Registry
+	store      *images.Store
+	dl         *images.Downloader
+	lookupLim  *rateLimiter
+	accountLim *rateLimiter
 }
 
 func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, reg *providers.Registry, store *images.Store, dl *images.Downloader) *Server {
@@ -58,6 +59,9 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, reg *provider
 		store:     store,
 		dl:        dl,
 		lookupLim: newRateLimiter(20, 2), // burst 20 searches, then 2/s per user
+		// Account changes that check a password or process an upload: burst 10, then one every
+		// 2s, per user (not per IP, so a shared network or proxy can't lock others out).
+		accountLim: newRateLimiter(10, 0.5),
 	}
 }
 
@@ -102,6 +106,17 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/", s.handlePublicProfile)
 		r.Get("/collections/{slug}", s.handlePublicCollection)
 		r.Get("/items/{id}", s.handlePublicItem)
+		r.Get("/avatar", s.handleAvatar)
+	})
+
+	// The signed-in user's own account. Changes that confirm a password, and uploads, are rate
+	// limited per user so a stolen session cannot be used to guess the account password.
+	r.Route("/account", func(r chi.Router) {
+		r.Use(s.requireUser)
+		r.With(s.limitAccount).Patch("/", s.handleUpdateAccount)
+		r.With(s.limitAccount).Put("/password", s.handleChangePassword)
+		r.With(s.limitAccount).Post("/avatar", s.handleUploadAvatar)
+		r.Delete("/avatar", s.handleDeleteAvatar)
 	})
 
 	r.Route("/admin", func(r chi.Router) {
@@ -170,10 +185,36 @@ const userKey ctxKey = 1
 
 // User is the authenticated account attached to a request.
 type User struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	IsAdmin  bool   `json:"isAdmin"`
+	ID          int64   `json:"id"`
+	Username    string  `json:"username"`
+	Email       string  `json:"email"`
+	IsAdmin     bool    `json:"isAdmin"`
+	DisplayName string  `json:"displayName"` // empty until the user sets one
+	AvatarURL   *string `json:"avatarUrl"`
+}
+
+// userCols selects everything User needs (from a users row aliased "u"); scanUser reads it.
+const userCols = `u.id, u.username, u.email, u.is_admin, u.display_name, u.avatar_path`
+
+type scanner interface{ Scan(dest ...any) error }
+
+// scanUser reads userCols (plus any extra trailing columns) from a row.
+func scanUser(row scanner, extra ...any) (User, error) {
+	var u User
+	var avatar *string
+	err := row.Scan(append([]any{&u.ID, &u.Username, &u.Email, &u.IsAdmin, &u.DisplayName, &avatar}, extra...)...)
+	u.AvatarURL = avatarURL(u.Username, avatar)
+	return u, err
+}
+
+// avatarURL is where a user's avatar is served. The ?v= part changes whenever the image does,
+// so browsers can cache it forever without ever showing a stale picture.
+func avatarURL(username string, path *string) *string {
+	if path == nil || len(*path) < 12 {
+		return nil
+	}
+	u := "/api/u/" + username + "/avatar?v=" + (*path)[:12]
+	return &u
 }
 
 func userFrom(ctx context.Context) *User {

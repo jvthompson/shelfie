@@ -3,8 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useMe } from "../auth";
 import ItemCard from "../components/ItemCard";
+import Avatar from "../components/Avatar";
 import NotFound from "./NotFound";
-import { errMessage, typeIcon, typeLabel } from "../lib";
+import { errMessage, nameOf, typeIcon, typeLabel } from "../lib";
 
 export default function PublicProfile() {
   const username = useParams().username!;
@@ -20,13 +21,17 @@ export default function PublicProfile() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{q.data.user.username}’s shelves</h1>
-        {mine && (
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            This is how others see your profile — plus your private collections, which only you can see.
-          </p>
-        )}
+      <div className="flex items-center gap-4">
+        <Avatar name={nameOf(q.data.user)} src={q.data.user.avatarUrl} size={80} />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">{nameOf(q.data.user)}’s shelves</h1>
+          {q.data.user.displayName && <p className="text-sm text-slate-500 dark:text-slate-400">@{q.data.user.username}</p>}
+          {mine && (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              This is how others see your profile — plus your private collections, which only you can see.
+            </p>
+          )}
+        </div>
       </div>
 
       {collections.length === 0 && items.length === 0 && (

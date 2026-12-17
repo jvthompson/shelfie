@@ -24,7 +24,8 @@ func newTestServer(t *testing.T) *httptest.Server {
 	return newTestServerWith(t, nil, nil, nil)
 }
 
-func newTestServerWith(t *testing.T, reg *providers.Registry, store *images.Store, dl *images.Downloader) *httptest.Server {
+// tweaks adjust the server before it starts, e.g. to restore a real rate limit for one test.
+func newTestServerWith(t *testing.T, reg *providers.Registry, store *images.Store, dl *images.Downloader, tweaks ...func(*Server)) *httptest.Server {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -45,6 +46,10 @@ func newTestServerWith(t *testing.T, reg *providers.Registry, store *images.Stor
 	cfg := &config.Config{PublicURL: "http://localhost"}
 	s := New(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), reg, store, dl)
 	s.limiter = newRateLimiter(1000, 1000)
+	s.accountLim = newRateLimiter(1000, 1000) // most tests make many account changes
+	for _, tweak := range tweaks {
+		tweak(s)
+	}
 	srv := httptest.NewServer(s.Routes())
 	t.Cleanup(srv.Close)
 	return srv

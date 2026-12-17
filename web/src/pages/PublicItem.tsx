@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import StarRating from "../components/StarRating";
+import UserChip from "../components/UserChip";
 import { describeMetadata } from "../itemInfo";
 import { errMessage } from "../lib";
 import NotFound from "./NotFound";
@@ -18,9 +19,7 @@ export default function PublicItem() {
   const { description, tags, facts } = describeMetadata(item.metadata);
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link to={`/u/${user.username}`} className="text-sm text-slate-500 hover:underline dark:text-slate-400">
-        ← {user.username}’s shelves
-      </Link>
+      <UserChip user={user} suffix="’s shelves" back />
       <div className="card flex gap-5 p-5">
         {item.coverUrl && (
           <img src={item.coverUrl} alt={`Cover of ${item.title}`} className="hidden h-56 w-auto shrink-0 rounded-lg object-cover sm:block" />

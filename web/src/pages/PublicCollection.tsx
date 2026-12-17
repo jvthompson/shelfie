@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import ItemCard from "../components/ItemCard";
 import SortControls from "../components/SortControls";
+import UserChip from "../components/UserChip";
 import { useSort } from "../sort";
 import { errMessage, typeIcon, typeLabel } from "../lib";
 import NotFound from "./NotFound";
@@ -32,9 +33,7 @@ export default function PublicCollection() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to={`/u/${user.username}`} className="text-sm text-slate-500 hover:underline dark:text-slate-400">
-          ← {user.username}’s shelves
-        </Link>
+        <UserChip user={user} suffix="’s shelves" back />
         <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold">
           <span aria-hidden>{typeIcon[c.type]}</span> {c.name}
         </h1>

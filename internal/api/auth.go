@@ -130,11 +130,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if ident == "" {
 		ident = strings.ToLower(strings.TrimSpace(in.Email))
 	}
-	var u User
 	var hash string
-	err := s.pool.QueryRow(r.Context(),
-		`SELECT id, username, email, is_admin, password_hash FROM users WHERE username=$1 OR email=$1`,
-		ident).Scan(&u.ID, &u.Username, &u.Email, &u.IsAdmin, &hash)
+	u, err := scanUser(s.pool.QueryRow(r.Context(),
+		`SELECT `+userCols+`, u.password_hash FROM users u WHERE u.username=$1 OR u.email=$1`, ident), &hash)
 	found := err == nil
 	if !found {
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -194,12 +192,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID int
 }
 
 func (s *Server) userForToken(ctx context.Context, token string) (*User, error) {
-	var u User
-	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.username, u.email, u.is_admin
+	u, err := scanUser(s.pool.QueryRow(ctx,
+		`SELECT `+userCols+`
 		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.token_hash=$1 AND s.expires_at > now()`, auth.HashToken(token)).
-		Scan(&u.ID, &u.Username, &u.Email, &u.IsAdmin)
+		  WHERE s.token_hash=$1 AND s.expires_at > now()`, auth.HashToken(token)))
 	if err != nil {
 		return nil, err
 	}
@@ -232,8 +228,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(),
-		`SELECT id, username, email, is_admin FROM users ORDER BY id`)
+	rows, err := s.pool.Query(r.Context(), `SELECT `+userCols+` FROM users u ORDER BY u.id`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "server error")
 		return
@@ -241,8 +236,8 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	users := []User{}
 	for rows.Next() {
-		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.IsAdmin); err != nil {
+		u, err := scanUser(rows)
+		if err != nil {
 			writeError(w, http.StatusInternalServerError, "server error")
 			return
 		}

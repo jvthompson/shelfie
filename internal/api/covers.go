@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"time"
@@ -84,12 +85,17 @@ func (s *Server) handleUploadCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	name, err := s.store.Save(file)
+	// Re-encode: a photo may carry its location in EXIF, and public items show their cover to anyone.
+	processed, err := images.ProcessCover(file)
+	var name string
+	if err == nil {
+		name, err = s.store.Save(bytes.NewReader(processed))
+	}
 	switch {
 	case errors.Is(err, images.ErrNotImage):
 		writeError(w, http.StatusUnsupportedMediaType, err.Error())
 		return
-	case errors.Is(err, images.ErrTooLarge):
+	case errors.Is(err, images.ErrTooLarge), errors.Is(err, images.ErrDimensions):
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	case err != nil:

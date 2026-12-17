@@ -9,6 +9,9 @@ export interface User {
   username: string;
   email: string;
   isAdmin: boolean;
+  /** Shown instead of the username when set. */
+  displayName: string;
+  avatarUrl: string | null;
 }
 
 export interface Collection {
@@ -67,6 +70,8 @@ export type LookupConfig = Record<"book" | "movie" | "game", { name: string; lab
 export interface PublicUser {
   id: number;
   username: string;
+  displayName: string;
+  avatarUrl: string | null;
 }
 
 export class ApiError extends Error {
@@ -153,6 +158,13 @@ export const api = {
   register: (username: string, email: string, password: string) =>
     post<User>("/auth/register", { username, email, password }),
   logout: () => post<void>("/auth/logout"),
+
+  updateAccount: (b: { displayName?: string; email?: string; currentPassword?: string }) =>
+    patch<User>("/account", b),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    put<void>("/account/password", { currentPassword, newPassword }),
+  uploadAvatar: (file: File) => upload<User>("/account/avatar", file),
+  deleteAvatar: () => request<User>("DELETE", "/account/avatar"),
 
   collections: () => get<Collection[]>("/collections"),
   collection: (id: number) => get<Collection>(`/collections/${id}`),

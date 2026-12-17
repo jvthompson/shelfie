@@ -20,9 +20,12 @@ import (
 //     is listed on the owner's profile, but its collection's name/page stays hidden.
 //   - Notes are never returned to anyone but the owner.
 
+// publicUser is what anyone may see about an account: never the email address.
 type publicUser struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
+	ID          int64   `json:"id"`
+	Username    string  `json:"username"`
+	DisplayName string  `json:"displayName"`
+	AvatarURL   *string `json:"avatarUrl"`
 }
 
 // looseItem is a public item that lives in a private collection. The collection's
@@ -34,9 +37,11 @@ type looseItem struct {
 
 func (s *Server) lookupUser(r *http.Request) (publicUser, error) {
 	var u publicUser
+	var avatar *string
 	err := s.pool.QueryRow(r.Context(),
-		`SELECT id, username FROM users WHERE username=$1`,
-		strings.ToLower(chi.URLParam(r, "username"))).Scan(&u.ID, &u.Username)
+		`SELECT id, username, display_name, avatar_path FROM users WHERE username=$1`,
+		strings.ToLower(chi.URLParam(r, "username"))).Scan(&u.ID, &u.Username, &u.DisplayName, &avatar)
+	u.AvatarURL = avatarURL(u.Username, avatar)
 	return u, err
 }
 

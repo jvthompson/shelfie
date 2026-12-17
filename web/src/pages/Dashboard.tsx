@@ -2,17 +2,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type CollectionType, type CollectionVisibility } from "../api";
+import { useMe } from "../auth";
+import Avatar from "../components/Avatar";
 import Modal from "../components/Modal";
-import { errMessage, typeIcon, typeLabel } from "../lib";
+import { errMessage, nameOf, typeIcon, typeLabel } from "../lib";
+
 
 export default function Dashboard() {
   const [creating, setCreating] = useState(false);
   const q = useQuery({ queryKey: ["collections"], queryFn: api.collections });
+  const { user: me } = useMe();
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">My shelves</h1>
+        <div className="flex items-center gap-3">
+          {me && <Avatar name={nameOf(me)} src={me.avatarUrl} size={44} />}
+          <h1 className="text-2xl font-bold">My shelves</h1>
+        </div>
         <button className="btn-primary" onClick={() => setCreating(true)}>
           + New collection
         </button>

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -315,8 +316,10 @@ func TestCoverUploadAndDelete(t *testing.T) {
 	if code != 200 || out["coverUrl"] == nil {
 		t.Fatalf("upload: %d %v", code, out)
 	}
-	if code, _, body := alice.getRaw(path); code != 200 || !bytes.Equal(body, testPNG) {
-		t.Errorf("serve uploaded cover: %d", code)
+	// The upload is re-encoded (see TestCoverUploadStripsLocationMetadata), but is still the same picture.
+	code, _, uploaded := alice.getRaw(path)
+	if _, _, err := image.Decode(bytes.NewReader(uploaded)); code != 200 || err != nil {
+		t.Errorf("serve uploaded cover: %d, decode error %v", code, err)
 	}
 
 	// The server sniffs content: HTML or SVG with an image name/content-type is refused.
@@ -333,7 +336,7 @@ func TestCoverUploadAndDelete(t *testing.T) {
 		t.Errorf("oversize: got %d, want 413", code)
 	}
 	// Failed uploads leave the existing cover alone.
-	if code, _, body := alice.getRaw(path); code != 200 || !bytes.Equal(body, testPNG) {
+	if code, _, body := alice.getRaw(path); code != 200 || !bytes.Equal(body, uploaded) {
 		t.Errorf("cover changed by a rejected upload: %d", code)
 	}
 

@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../api";
+import Avatar from "./Avatar";
 import { useMe } from "../auth";
 import { useOnline } from "../pwa";
 import { useTheme } from "../theme";
+import { nameOf } from "../lib";
 
 function ThemeToggle() {
   const { theme, toggle } = useTheme();
@@ -64,9 +66,14 @@ export default function Layout() {
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
             {user ? (
-              <button className="btn-ghost hidden sm:inline-flex" onClick={() => logout.mutate()}>
-                Sign out
-              </button>
+              <>
+                <Link to="/settings" className="rounded-full p-1" aria-label="Account settings" title="Account settings">
+                  <Avatar name={nameOf(user)} src={user.avatarUrl} size={32} />
+                </Link>
+                <button className="btn-ghost hidden sm:inline-flex" onClick={() => logout.mutate()}>
+                  Sign out
+                </button>
+              </>
             ) : (
               <Link to="/login" className="btn-primary">
                 Sign in

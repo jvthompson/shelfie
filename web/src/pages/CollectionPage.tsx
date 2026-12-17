@@ -6,6 +6,7 @@ import { useMe } from "../auth";
 import ItemCard from "../components/ItemCard";
 import ItemEditor from "../components/ItemEditor";
 import SortControls from "../components/SortControls";
+import UserChip from "../components/UserChip";
 import { useSort } from "../sort";
 import { errMessage, typeIcon, typeLabel } from "../lib";
 
@@ -65,7 +66,10 @@ export default function CollectionPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/" className="text-sm text-slate-500 hover:underline dark:text-slate-400">← My shelves</Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link to="/" className="text-sm text-slate-500 hover:underline dark:text-slate-400">← My shelves</Link>
+          {user && <UserChip user={user} />}
+        </div>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-bold">

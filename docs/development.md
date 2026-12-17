@@ -15,7 +15,7 @@ internal/
   auth/             password hashing (argon2id) and session tokens
   config/           environment variables
   db/               connection pool and migrations runner
-  images/           cover storage (content-addressed) and the allow-listed downloader
+  images/           cover/avatar storage (content-addressed), the allow-listed downloader, avatar processing
   providers/        Open Library, Google Books, TMDB, IGDB
 db/migrations/      SQL migrations (goose), applied automatically at startup
 web/                React + Vite + TypeScript + Tailwind frontend
@@ -82,6 +82,10 @@ a fresh or an existing install.
 - **Migrations are append-only.** Add `db/migrations/NNNNN_description.sql` with `-- +goose Up` and
   `-- +goose Down`; never edit one that has shipped.
 - **Provider code never leaks keys.** `providers/httpx.go` strips URLs from errors. A test guards this.
+- **Uploaded photos are re-encoded.** `images.ProcessAvatar` decodes, rotates by EXIF, crops, scales and writes
+  fresh pixels, which is what drops metadata such as GPS. Don't store an uploaded image as-is if people can see it.
+- **A new column that holds an image name must be added to `db.ReferencedImages`,** or the periodic sweep will
+  delete those files.
 - **The server never fetches client-supplied URLs.** Covers come from the provider's own details response and only
   from the hosts in `images.DefaultAllow`.
 - Format with `gofmt`; `go vet ./...` must pass.

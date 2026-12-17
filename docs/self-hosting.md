@@ -67,7 +67,7 @@ server {
     server_name shelfie.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
-    client_max_body_size 10m;   # cover uploads are up to 8 MB; nginx's default of 1 MB would reject them
+    client_max_body_size 10m;   # cover and avatar uploads are up to 8 MB; nginx's default of 1 MB would reject them
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -122,7 +122,7 @@ Everything worth keeping is in two Docker volumes:
 | Volume | Contains | Notes |
 |---|---|---|
 | `pgdata` | The database: users, collections, items, ratings, notes | **Must be backed up.** |
-| `shelfie-data` | Cover images | Covers downloaded from providers can be re-fetched, but covers you uploaded can't. |
+| `shelfie-data` | Cover images and user avatars | Covers downloaded from providers can be re-fetched, but covers and avatars people uploaded can't. |
 
 The volume names are prefixed with your Compose project name (the folder name by default, for example
 `shelfie_pgdata`). List them with `docker volume ls`.
@@ -177,7 +177,7 @@ your browser. Set it to exactly what you type to reach the site, scheme and port
 
 **"too many attempts" for everyone.** You're behind a proxy without `TRUST_PROXY=true`.
 
-**Cover uploads fail behind nginx.** Raise `client_max_body_size` (see above).
+**Cover or avatar uploads fail behind nginx.** Raise `client_max_body_size` (see above).
 
 **Searches for movies or games say a source is unavailable.** Check the logs for `provider search failed`.
 A 401 or 403 usually means a wrong key or secret. A 429 means you've hit the provider's rate limit; wait and retry.

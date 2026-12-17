@@ -45,3 +45,26 @@ func Migrate(pool *pgxpool.Pool) error {
 	}
 	return goose.Up(sqlDB, "migrations")
 }
+
+// ReferencedImages returns the names of every stored image that something still points at:
+// item covers and user avatars. The cover sweep deletes everything else, so any new column
+// that holds an image name must be added here.
+func ReferencedImages(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT cover_path FROM items WHERE cover_path IS NOT NULL
+		UNION
+		SELECT avatar_path FROM users WHERE avatar_path IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	used := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		used[n] = true
+	}
+	return used, rows.Err()
+}

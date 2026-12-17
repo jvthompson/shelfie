@@ -10,6 +10,8 @@ in half-star steps, and choose exactly what the world can see.
 
 - **Multiple users.** Everyone gets their own shelves. The first account becomes the administrator,
   who can open or close registration.
+- **Your own profile.** An account settings page lets you set a display name, upload an avatar (shown as a
+  circle next to your collections), and change your email address and password.
 - **Collections for anything.** Books, movies & TV, games, or a custom collection for everything else.
 - **Fine-grained privacy.** Each collection is *public* or *private*. Each item is *inherit*
   (the default), *public*, or *private*. Private things return "not found" to everyone else, covers
@@ -104,6 +106,9 @@ servers, so your browser contacts them while you browse results.
 - Anything others may not see answers **404 Not Found**, never "forbidden", so its existence isn't revealed.
 - Cover images follow the same rule as the item they belong to.
 - Notes are always private to you.
+- Your **display name and avatar are public**, like your username: anyone who can see your public
+  collections can see them. Your **email address is never shown** to anyone else. Photos you upload, as an
+  avatar or as a cover, are resized and re-encoded, so location data (EXIF) in a phone photo is not kept.
 - Your profile is `/u/<username>`, a collection is `/u/<username>/c/<slug>`.
 
 ## Install it as an app
@@ -128,7 +133,7 @@ Database migrations run automatically on startup.
 
 Shelfie is young. Things it does **not** do yet:
 
-- No password reset or change, and no email. An administrator can delete an account so its owner can register again.
+- No “forgot my password” reset, and no email sending. You can change your password while signed in, but if you lose it, an administrator has to delete the account so you can register again.
 - No single sign-on (OIDC/SAML).
 - No import or export (CSV/JSON).
 - Items can't be moved between collections.

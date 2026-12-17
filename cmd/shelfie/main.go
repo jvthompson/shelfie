@@ -104,25 +104,10 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-// sweepCovers periodically deletes cover files that no item references any more
+// sweepCovers periodically deletes image files that no item or user references any more
 // (after an item, collection or account is deleted, or a cover is replaced).
 func sweepCovers(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, store *images.Store) {
-	referenced := func(ctx context.Context) (map[string]bool, error) {
-		rows, err := pool.Query(ctx, `SELECT DISTINCT cover_path FROM items WHERE cover_path IS NOT NULL`)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		used := map[string]bool{}
-		for rows.Next() {
-			var n string
-			if err := rows.Scan(&n); err != nil {
-				return nil, err
-			}
-			used[n] = true
-		}
-		return used, rows.Err()
-	}
+	referenced := func(ctx context.Context) (map[string]bool, error) { return db.ReferencedImages(ctx, pool) }
 	run := func() {
 		n, err := store.Sweep(ctx, referenced, time.Hour)
 		if err != nil {
