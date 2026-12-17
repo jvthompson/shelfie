@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -321,4 +322,117 @@ func TestCollectionSlugsAndValidation(t *testing.T) {
 	if code, _ := alice.do("GET", fmt.Sprintf("/items/%d", iid), nil); code != http.StatusNotFound {
 		t.Errorf("item should be gone with its collection, got %d", code)
 	}
+}
+
+// titlesOf lists the item titles of a response body's "items" array, or of a bare array.
+func titlesOf(t *testing.T, c *client, path string) []string {
+	t.Helper()
+	resp, err := c.c.Get(c.base + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET %s: %d", path, resp.StatusCode)
+	}
+	var raw json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var wrapped struct {
+		Items []struct{ Title string } `json:"items"`
+	}
+	var bare []struct{ Title string }
+	var items []struct{ Title string }
+	if json.Unmarshal(raw, &wrapped) == nil && wrapped.Items != nil {
+		items = wrapped.Items
+	} else if err := json.Unmarshal(raw, &bare); err == nil {
+		items = bare
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.Title)
+	}
+	return out
+}
+
+func TestItemSorting(t *testing.T) {
+	srv := newTestServer(t)
+	alice := signup(t, srv.URL, "alice")
+	cid := alice.mustCreateCollection("Sorted", "movie", "public")
+	add := func(title string, year, rating any, vis string) {
+		body := map[string]any{"title": title, "year": year, "rating": rating}
+		if vis != "" {
+			body["visibility"] = vis
+		}
+		if code, out := alice.do("POST", fmt.Sprintf("/collections/%d/items", cid), body); code != http.StatusCreated {
+			t.Fatalf("add %s: %d %v", title, code, out)
+		}
+	}
+	// Created in this order, so "date added" ascending is banana, Apple, cherry, Date.
+	add("banana", 2001, 3, "")
+	add("Apple", 1999, 5, "")
+	add("cherry", nil, nil, "") // no year and no rating
+	add("Date", 2010, 4.5, "")
+	add("zzz hidden", 2020, 1, "private") // must never appear to visitors, whatever the sort
+
+	base := fmt.Sprintf("/collections/%d/items", cid)
+	for _, tc := range []struct {
+		name, query string
+		want        []string
+	}{
+		{"default is newest added first", "", []string{"zzz hidden", "Date", "cherry", "Apple", "banana"}},
+		{"added asc", "?sort=added&order=asc", []string{"banana", "Apple", "cherry", "Date", "zzz hidden"}},
+		{"added desc", "?sort=added&order=desc", []string{"zzz hidden", "Date", "cherry", "Apple", "banana"}},
+		// titles sort case-insensitively: "Apple" < "banana" < "cherry" < "Date"
+		{"title asc", "?sort=title&order=asc", []string{"Apple", "banana", "cherry", "Date", "zzz hidden"}},
+		{"title desc", "?sort=title&order=desc", []string{"zzz hidden", "Date", "cherry", "banana", "Apple"}},
+		{"title defaults to A-Z", "?sort=title", []string{"Apple", "banana", "cherry", "Date", "zzz hidden"}},
+		// unrated items go last in BOTH directions
+		{"rating desc", "?sort=rating&order=desc", []string{"Apple", "Date", "banana", "zzz hidden", "cherry"}},
+		{"rating asc", "?sort=rating&order=asc", []string{"zzz hidden", "banana", "Date", "Apple", "cherry"}},
+		{"rating defaults to highest first", "?sort=rating", []string{"Apple", "Date", "banana", "zzz hidden", "cherry"}},
+		// items without a year go last in both directions too
+		{"year desc", "?sort=year&order=desc", []string{"zzz hidden", "Date", "banana", "Apple", "cherry"}},
+		{"year asc", "?sort=year&order=asc", []string{"Apple", "banana", "Date", "zzz hidden", "cherry"}},
+		{"year defaults to newest first", "?sort=year", []string{"zzz hidden", "Date", "banana", "Apple", "cherry"}},
+		// bad input falls back to the default instead of erroring or reaching SQL
+		{"unknown sort", "?sort=bogus", []string{"zzz hidden", "Date", "cherry", "Apple", "banana"}},
+		{"sql in sort", "?sort=" + url.QueryEscape("title; DROP TABLE items--"), []string{"zzz hidden", "Date", "cherry", "Apple", "banana"}},
+		{"unknown order", "?sort=title&order=sideways", []string{"Apple", "banana", "cherry", "Date", "zzz hidden"}},
+		{"search plus sort", "?q=a&sort=title&order=desc", []string{"Date", "banana", "Apple"}},
+	} {
+		if got := titlesOf(t, alice, base+tc.query); !equalStrings(got, tc.want) {
+			t.Errorf("%s (%s):\n  got  %v\n  want %v", tc.name, tc.query, got, tc.want)
+		}
+	}
+
+	// The public view sorts the same way, and the private item stays hidden in every ordering.
+	anon := newClient(t, srv.URL)
+	pub := "/u/alice/collections/sorted"
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{"?sort=added&order=asc", []string{"banana", "Apple", "cherry", "Date"}},
+		{"?sort=title&order=desc", []string{"Date", "cherry", "banana", "Apple"}},
+		{"?sort=rating&order=desc", []string{"Apple", "Date", "banana", "cherry"}},
+		{"?sort=year&order=asc", []string{"Apple", "banana", "Date", "cherry"}},
+	} {
+		if got := titlesOf(t, anon, pub+tc.query); !equalStrings(got, tc.want) {
+			t.Errorf("public %s:\n  got  %v\n  want %v", tc.query, got, tc.want)
+		}
+	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

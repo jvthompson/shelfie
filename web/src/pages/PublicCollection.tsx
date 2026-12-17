@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import ItemCard from "../components/ItemCard";
+import SortControls from "../components/SortControls";
+import { useSort } from "../sort";
 import { errMessage, typeIcon, typeLabel } from "../lib";
 import NotFound from "./NotFound";
 
@@ -10,16 +12,15 @@ export default function PublicCollection() {
   const { username, slug } = useParams() as { username: string; slug: string };
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState("added:desc");
+  const [sort, setSort] = useSort(`public:${username}/${slug}`);
   useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 250);
     return () => clearTimeout(t);
   }, [search]);
 
-  const [sortKey, order] = sort.split(":") as [string, "asc" | "desc"];
   const res = useQuery({
-    queryKey: ["publicCollection", username, slug, q, sort],
-    queryFn: () => api.publicCollection(username, slug, { q, sort: sortKey, order }),
+    queryKey: ["publicCollection", username, slug, q, sort.field, sort.order],
+    queryFn: () => api.publicCollection(username, slug, { q, sort: sort.field, order: sort.order }),
     placeholderData: (prev) => prev,
   });
 
@@ -45,12 +46,7 @@ export default function PublicCollection() {
 
       <div className="flex flex-wrap gap-2">
         <input className="field max-w-xs" type="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" />
-        <select className="field w-auto" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort items">
-          <option value="added:desc">Recently added</option>
-          <option value="title:asc">Title A–Z</option>
-          <option value="rating:desc">Highest rated</option>
-          <option value="year:desc">Newest year</option>
-        </select>
+        <SortControls value={sort} onChange={setSort} />
       </div>
 
       {items.length === 0 && (
@@ -58,11 +54,13 @@ export default function PublicCollection() {
           {q ? "No items match your search." : "Nothing to show."}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      <ul role="list" aria-label="Items" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {items.map((it) => (
-          <ItemCard key={it.id} item={it} type={c.type} href={`/u/${user.username}/i/${it.id}`} />
+          <li key={it.id}>
+            <ItemCard item={it} type={c.type} href={`/u/${user.username}/i/${it.id}`} />
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

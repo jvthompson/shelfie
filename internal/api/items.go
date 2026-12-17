@@ -66,10 +66,29 @@ type listOpts struct {
 	publicOnly bool
 }
 
+// sortColumns maps the API's sort names to SQL expressions. These are fixed strings and
+// the only SQL a caller can influence, so user input is never spliced into a query.
+var sortColumns = map[string]string{
+	"title":  "lower(i.title)", // case-insensitive
+	"rating": "i.rating",
+	"year":   "i.year",
+	"added":  "i.added_at",
+}
+
 func parseListOpts(r *http.Request) listOpts {
 	q := r.URL.Query()
 	o := listOpts{query: strings.TrimSpace(q.Get("q")), sort: q.Get("sort"), limit: 100}
-	o.desc = q.Get("order") != "asc"
+	if _, ok := sortColumns[o.sort]; !ok {
+		o.sort = "added" // missing or unrecognised: most recently added
+	}
+	switch q.Get("order") {
+	case "asc":
+		o.desc = false
+	case "desc":
+		o.desc = true
+	default: // each field's natural direction: A-Z for titles, newest/highest first otherwise
+		o.desc = o.sort != "title"
+	}
 	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 && n <= 200 {
 		o.limit = n
 	}
@@ -82,17 +101,9 @@ func parseListOpts(r *http.Request) listOpts {
 // listItems returns the items of a collection. With publicOnly, only effectively
 // public items are returned and notes are stripped.
 func (s *Server) listItems(ctx context.Context, collectionID int64, o listOpts) ([]itemJSON, error) {
-	order := map[string]string{
-		"title":  "lower(i.title)",
-		"rating": "i.rating",
-		"year":   "i.year",
-		"added":  "i.added_at",
-	}[o.sort]
-	if order == "" {
-		order = "i.added_at"
-		if o.sort == "" {
-			o.desc = true
-		}
+	order, ok := sortColumns[o.sort]
+	if !ok {
+		order = sortColumns["added"]
 	}
 	dir := "ASC"
 	if o.desc {

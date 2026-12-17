@@ -5,14 +5,9 @@ import { api, ApiError, type CollectionVisibility, type Item } from "../api";
 import { useMe } from "../auth";
 import ItemCard from "../components/ItemCard";
 import ItemEditor from "../components/ItemEditor";
+import SortControls from "../components/SortControls";
+import { useSort } from "../sort";
 import { errMessage, typeIcon, typeLabel } from "../lib";
-
-const SORTS = [
-  { value: "added:desc", label: "Recently added" },
-  { value: "title:asc", label: "Title A–Z" },
-  { value: "rating:desc", label: "Highest rated" },
-  { value: "year:desc", label: "Newest year" },
-];
 
 export default function CollectionPage() {
   const id = Number(useParams().id);
@@ -22,7 +17,7 @@ export default function CollectionPage() {
 
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [sort, setSort] = useState(SORTS[0].value);
+  const [sort, setSort] = useSort(`collection:${id}`);
   const [editing, setEditing] = useState<Item | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -32,10 +27,9 @@ export default function CollectionPage() {
   }, [search]);
 
   const coll = useQuery({ queryKey: ["collection", id], queryFn: () => api.collection(id), enabled: id > 0 });
-  const [sortKey, order] = sort.split(":") as [string, "asc" | "desc"];
   const items = useQuery({
-    queryKey: ["items", id, debounced, sort],
-    queryFn: () => api.items(id, { q: debounced, sort: sortKey, order }),
+    queryKey: ["items", id, debounced, sort.field, sort.order],
+    queryFn: () => api.items(id, { q: debounced, sort: sort.field, order: sort.order }),
     enabled: id > 0,
     placeholderData: (prev) => prev,
   });
@@ -126,9 +120,7 @@ export default function CollectionPage() {
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search items"
         />
-        <select className="field w-auto" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort items">
-          {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </select>
+        <SortControls value={sort} onChange={setSort} />
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}>+ Add item</button>
       </div>
 
@@ -140,11 +132,13 @@ export default function CollectionPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      <ul role="list" aria-label="Items" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {items.data?.map((it) => (
-          <ItemCard key={it.id} item={it} type={c.type} onOpen={() => setEditing(it)} />
+          <li key={it.id}>
+            <ItemCard item={it} type={c.type} onOpen={() => setEditing(it)} />
+          </li>
         ))}
-      </div>
+      </ul>
 
       <ItemEditor collection={c} open={adding} onClose={() => setAdding(false)} />
       <ItemEditor collection={c} item={editing ?? undefined} open={editing !== null} onClose={() => setEditing(null)} />

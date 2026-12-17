@@ -19,6 +19,8 @@ in half-star steps, and choose exactly what the world can see.
   optionally [Google Books](https://books.google.com). Results appear as a grid of large covers; select
   one to see its details (genres, runtime, description...) in a sidebar, then add it and the details and cover
   are filled in. You can also enter items by hand and upload your own cover.
+- **Sort your shelves** by title, star rating, date added or release year, ascending or descending. Your
+  choice is remembered for each collection. Items without a rating or year always sort last.
 - **Half-star ratings,** from ½ to 5 stars. Click, use the keyboard, or drag a finger across the stars.
 - **Dark mode by default,** with a light-mode toggle that remembers your choice.
 - **Works on your phone.** Responsive layout with bottom navigation, and installable as an app
