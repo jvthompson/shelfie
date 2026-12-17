@@ -1,0 +1,165 @@
+// Package api implements Shelfie's JSON HTTP API.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jvthompson/shelfie/internal/config"
+)
+
+const sessionCookie = "shelfie_session"
+
+type Server struct {
+	cfg     *config.Config
+	pool    *pgxpool.Pool
+	log     *slog.Logger
+	limiter *rateLimiter
+	secure  bool
+}
+
+func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) *Server {
+	u, _ := url.Parse(cfg.PublicURL)
+	return &Server{
+		cfg:     cfg,
+		pool:    pool,
+		log:     log,
+		limiter: newRateLimiter(10, 1), // burst 10, then 1 attempt/sec per IP
+		secure:  u != nil && u.Scheme == "https",
+	}
+}
+
+// Routes returns the router mounted at /api.
+func (s *Server) Routes() http.Handler {
+	r := chi.NewRouter()
+	r.Use(s.sameOrigin, s.loadUser)
+
+	r.Route("/auth", func(r chi.Router) {
+		r.Get("/config", s.handleAuthConfig)
+		r.With(s.limit).Post("/register", s.handleRegister)
+		r.With(s.limit).Post("/login", s.handleLogin)
+		r.Post("/logout", s.handleLogout)
+		r.Get("/me", s.handleMe)
+	})
+
+	r.Route("/admin", func(r chi.Router) {
+		r.Use(s.requireAdmin)
+		r.Get("/settings", s.handleGetSettings)
+		r.Put("/settings", s.handlePutSettings)
+		r.Get("/users", s.handleListUsers)
+		r.Delete("/users/{id}", s.handleDeleteUser)
+	})
+	return r
+}
+
+// ---- helpers ----
+
+type apiError struct {
+	Error string `json:"error"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if v != nil {
+		_ = json.NewEncoder(w).Encode(v)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, apiError{Error: msg})
+}
+
+func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
+}
+
+// ---- middleware ----
+
+// sameOrigin rejects cross-site state-changing requests (CSRF defence in depth on
+// top of SameSite=Lax cookies).
+func (s *Server) sameOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if origin := r.Header.Get("Origin"); origin != "" {
+				ou, err := url.Parse(origin)
+				if err != nil || !strings.EqualFold(ou.Host, r.Host) {
+					writeError(w, http.StatusForbidden, "cross-origin request blocked")
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type ctxKey int
+
+const userKey ctxKey = 1
+
+// User is the authenticated account attached to a request.
+type User struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	IsAdmin  bool   `json:"isAdmin"`
+}
+
+func userFrom(ctx context.Context) *User {
+	u, _ := ctx.Value(userKey).(*User)
+	return u
+}
+
+// loadUser attaches the session's user to the context, if any.
+func (s *Server) loadUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			if u, err := s.userForToken(r.Context(), c.Value); err == nil {
+				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := userFrom(r.Context())
+		if u == nil {
+			writeError(w, http.StatusUnauthorized, "not signed in")
+			return
+		}
+		if !u.IsAdmin {
+			writeError(w, http.StatusForbidden, "admin only")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireUser is exported for later route groups that need a signed-in user.
+func (s *Server) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if userFrom(r.Context()) == nil {
+			writeError(w, http.StatusUnauthorized, "not signed in")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
