@@ -49,6 +49,28 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/me", s.handleMe)
 	})
 
+	// Owner-only: everything here is scoped to the signed-in user's own data.
+	r.Group(func(r chi.Router) {
+		r.Use(s.requireUser)
+		r.Get("/collections", s.handleListCollections)
+		r.Post("/collections", s.handleCreateCollection)
+		r.Get("/collections/{id}", s.handleGetCollection)
+		r.Patch("/collections/{id}", s.handleUpdateCollection)
+		r.Delete("/collections/{id}", s.handleDeleteCollection)
+		r.Get("/collections/{id}/items", s.handleListItems)
+		r.Post("/collections/{id}/items", s.handleCreateItem)
+		r.Get("/items/{id}", s.handleGetItem)
+		r.Patch("/items/{id}", s.handleUpdateItem)
+		r.Delete("/items/{id}", s.handleDeleteItem)
+	})
+
+	// Public (viewer may be anonymous): visibility is enforced in each handler.
+	r.Route("/u/{username}", func(r chi.Router) {
+		r.Get("/", s.handlePublicProfile)
+		r.Get("/collections/{slug}", s.handlePublicCollection)
+		r.Get("/items/{id}", s.handlePublicItem)
+	})
+
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(s.requireAdmin)
 		r.Get("/settings", s.handleGetSettings)
