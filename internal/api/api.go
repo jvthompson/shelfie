@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jvthompson/shelfie/internal/config"
+	"github.com/jvthompson/shelfie/internal/images"
+	"github.com/jvthompson/shelfie/internal/providers"
 )
 
 const sessionCookie = "shelfie_session"
@@ -23,16 +25,29 @@ type Server struct {
 	log     *slog.Logger
 	limiter *rateLimiter
 	secure  bool
+
+	providers *providers.Registry
+	store     *images.Store
+	dl        *images.Downloader
+	lookupLim *rateLimiter
 }
 
-func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) *Server {
+func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, reg *providers.Registry, store *images.Store, dl *images.Downloader) *Server {
 	u, _ := url.Parse(cfg.PublicURL)
+	if reg == nil {
+		reg = providers.NewRegistry()
+	}
 	return &Server{
 		cfg:     cfg,
 		pool:    pool,
 		log:     log,
 		limiter: newRateLimiter(10, 1), // burst 10, then 1 attempt/sec per IP
 		secure:  u != nil && u.Scheme == "https",
+
+		providers: reg,
+		store:     store,
+		dl:        dl,
+		lookupLim: newRateLimiter(20, 2), // burst 20 searches, then 2/s per user
 	}
 }
 
@@ -62,7 +77,14 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/items/{id}", s.handleGetItem)
 		r.Patch("/items/{id}", s.handleUpdateItem)
 		r.Delete("/items/{id}", s.handleDeleteItem)
+		r.Post("/items/{id}/cover", s.handleUploadCover)
+		r.Delete("/items/{id}/cover", s.handleDeleteCover)
+		r.Get("/lookup/config", s.handleLookupConfig)
+		r.Get("/lookup", s.handleLookup)
 	})
+
+	// Cover images: anonymous viewers allowed; access is decided per item in the handler.
+	r.Get("/items/{id}/cover", s.handleItemCover)
 
 	// Public (viewer may be anonymous): visibility is enforced in each handler.
 	r.Route("/u/{username}", func(r chi.Router) {

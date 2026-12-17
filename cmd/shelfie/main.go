@@ -13,10 +13,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jvthompson/shelfie/internal/api"
 	"github.com/jvthompson/shelfie/internal/config"
 	"github.com/jvthompson/shelfie/internal/db"
+	"github.com/jvthompson/shelfie/internal/images"
+	"github.com/jvthompson/shelfie/internal/providers"
 	"github.com/jvthompson/shelfie/web"
 )
 
@@ -51,7 +54,23 @@ func run(log *slog.Logger) error {
 	// spoof the address used by the login rate limiter.
 	r.Use(middleware.RequestID, middleware.Recoverer)
 
-	apiServer := api.New(cfg, pool, log)
+	store, err := images.NewStore(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	reg := providers.FromOptions(providers.Options{
+		UserAgent:         cfg.UserAgent,
+		TMDBAPIKey:        cfg.TMDBAPIKey,
+		IGDBClientID:      cfg.IGDBClientID,
+		IGDBClientSecret:  cfg.IGDBClientSecret,
+		GoogleBooksAPIKey: cfg.GoogleBooksAPIKey,
+	})
+	reg.OnError = func(provider string, err error) { log.Warn("provider search failed", "provider", provider, "err", err) }
+	log.Info("metadata providers enabled",
+		"books", len(reg.ForType("book")), "movies", len(reg.ForType("movie")), "games", len(reg.ForType("game")))
+	go sweepCovers(ctx, log, pool, store)
+
+	apiServer := api.New(cfg, pool, log, reg, store, images.NewDownloader(cfg.UserAgent))
 	r.Mount("/api", apiServer.Routes())
 
 	r.Get("/healthz", func(w http.ResponseWriter, req *http.Request) {
@@ -92,4 +111,44 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// sweepCovers periodically deletes cover files that no item references any more
+// (after an item, collection or account is deleted, or a cover is replaced).
+func sweepCovers(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, store *images.Store) {
+	referenced := func(ctx context.Context) (map[string]bool, error) {
+		rows, err := pool.Query(ctx, `SELECT DISTINCT cover_path FROM items WHERE cover_path IS NOT NULL`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		used := map[string]bool{}
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				return nil, err
+			}
+			used[n] = true
+		}
+		return used, rows.Err()
+	}
+	run := func() {
+		n, err := store.Sweep(ctx, referenced, time.Hour)
+		if err != nil {
+			log.Warn("cover sweep failed", "err", err)
+		} else if n > 0 {
+			log.Info("removed unreferenced covers", "count", n)
+		}
+	}
+	run()
+	t := time.NewTicker(6 * time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
 }

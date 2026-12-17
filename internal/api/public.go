@@ -98,18 +98,14 @@ func (s *Server) handlePublicProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		defer irows.Close()
 		for irows.Next() {
-			var li looseItem
-			var units *int16
-			if err := irows.Scan(&li.ID, &li.CollectionID, &li.Title, &li.Year, &li.Creator,
-				&li.ExternalIDs, &li.Metadata, &li.Notes, &units, &li.Visibility,
-				&li.EffectiveVisibility, &li.AddedAt, &li.CollectionType); err != nil {
+			var ctype string
+			it, err := scanItem(irows, false, &ctype)
+			if err != nil {
 				s.serverError(w, err)
 				return
 			}
-			li.Rating = unitsToRating(units)
-			li.Notes = ""
-			li.CollectionID = 0 // do not leak private collection ids
-			loose = append(loose, li)
+			it.CollectionID = 0 // do not leak private collection ids
+			loose = append(loose, looseItem{itemJSON: it, CollectionType: ctype})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

@@ -16,6 +16,8 @@ type Config struct {
 	IGDBClientID      string
 	IGDBClientSecret  string
 	GoogleBooksAPIKey string
+	// UserAgent identifies this server to metadata providers (Open Library asks for a contact).
+	UserAgent string
 }
 
 func getenv(key, def string) string {
@@ -37,6 +39,7 @@ func Load() (*Config, error) {
 		IGDBClientID:      os.Getenv("IGDB_CLIENT_ID"),
 		IGDBClientSecret:  os.Getenv("IGDB_CLIENT_SECRET"),
 		GoogleBooksAPIKey: os.Getenv("GOOGLE_BOOKS_API_KEY"),
+		UserAgent:         getenv("USER_AGENT", "Shelfie/0.1 (self-hosted)"),
 	}
 	if c.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL is required")

@@ -36,7 +36,21 @@ export interface Item {
   visibility: ItemVisibility;
   effectiveVisibility: CollectionVisibility;
   addedAt: string;
+  coverUrl: string | null;
 }
+
+export interface LookupResult {
+  provider: string;
+  id: string;
+  type: CollectionType;
+  title: string;
+  year: number | null;
+  creator: string;
+  summary?: string;
+  coverUrl?: string; // small thumbnail, for the result list only
+}
+
+export type LookupConfig = Record<"book" | "movie" | "game", { name: string; label: string }[]>;
 
 export interface PublicUser {
   id: number;
@@ -78,6 +92,15 @@ const patch = <T>(p: string, b: unknown) => request<T>("PATCH", p, b);
 const put = <T>(p: string, b: unknown) => request<T>("PUT", p, b);
 const del = (p: string) => request<void>("DELETE", p);
 
+async function upload<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Upload failed (${res.status})`);
+  return data as T;
+}
+
 export interface ItemInput {
   title?: string;
   year?: number | null;
@@ -87,6 +110,8 @@ export interface ItemInput {
   visibility?: ItemVisibility;
   externalIds?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+  /** Create only: enrich from a provider record; the server fetches details and the cover. */
+  lookup?: { provider: string; id: string };
 }
 
 export interface ListParams {
@@ -132,6 +157,14 @@ export const api = {
     post<Item>(`/collections/${collectionId}/items`, i),
   updateItem: (id: number, i: ItemInput) => patch<Item>(`/items/${id}`, i),
   deleteItem: (id: number) => del(`/items/${id}`),
+  uploadCover: (id: number, file: File) => upload<Item>(`/items/${id}/cover`, file),
+  deleteCover: (id: number) => request<Item>("DELETE", `/items/${id}/cover`),
+
+  lookupConfig: () => get<LookupConfig>("/lookup/config"),
+  lookup: (type: CollectionType, q: string) =>
+    get<{ results: LookupResult[]; errors: { provider: string; message: string }[] }>(
+      `/lookup?${new URLSearchParams({ type, q })}`,
+    ),
 
   publicProfile: (username: string) =>
     get<{

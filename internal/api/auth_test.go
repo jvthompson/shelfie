@@ -13,11 +13,18 @@ import (
 
 	"github.com/jvthompson/shelfie/internal/config"
 	"github.com/jvthompson/shelfie/internal/db"
+	"github.com/jvthompson/shelfie/internal/images"
+	"github.com/jvthompson/shelfie/internal/providers"
 )
 
 // newTestServer needs a real Postgres: set TEST_DATABASE_URL to run these tests.
 // The target database is wiped, so point it at a throwaway database.
 func newTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return newTestServerWith(t, nil, nil, nil)
+}
+
+func newTestServerWith(t *testing.T, reg *providers.Registry, store *images.Store, dl *images.Downloader) *httptest.Server {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -36,7 +43,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{PublicURL: "http://localhost"}
-	s := New(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := New(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), reg, store, dl)
 	s.limiter = newRateLimiter(1000, 1000)
 	srv := httptest.NewServer(s.Routes())
 	t.Cleanup(srv.Close)

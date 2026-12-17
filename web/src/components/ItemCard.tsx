@@ -16,8 +16,12 @@ interface Props {
 export default function ItemCard({ item, type, onOpen, href }: Props) {
   const body = (
     <>
-      <div className="flex aspect-[2/3] items-center justify-center rounded-t-xl bg-gradient-to-br from-slate-200 to-slate-300 text-4xl dark:from-slate-800 dark:to-slate-900">
-        <span aria-hidden>{typeIcon[type]}</span>
+      <div className="flex aspect-[2/3] items-center justify-center overflow-hidden rounded-t-xl bg-gradient-to-br from-slate-200 to-slate-300 text-4xl dark:from-slate-800 dark:to-slate-900">
+        {item.coverUrl ? (
+          <img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : (
+          <span aria-hidden>{typeIcon[type]}</span>
+        )}
       </div>
       <div className="space-y-1 p-3">
         <div className="line-clamp-2 text-sm font-semibold leading-snug">{item.title}</div>

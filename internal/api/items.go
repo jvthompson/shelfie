@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/jvthompson/shelfie/internal/providers"
 )
 
 type itemJSON struct {
@@ -26,22 +28,29 @@ type itemJSON struct {
 	Visibility          string          `json:"visibility"`
 	EffectiveVisibility string          `json:"effectiveVisibility"`
 	AddedAt             time.Time       `json:"addedAt"`
+	CoverURL            *string         `json:"coverUrl"`
 }
 
 // Every item read goes through item_effective_visibility so the inherit/public/
 // private rule lives in exactly one place (see db/migrations).
 const itemFrom = `FROM items i JOIN item_effective_visibility v ON v.item_id = i.id`
 const itemCols = `i.id, i.collection_id, i.title, i.year, i.creator, i.external_ids, i.metadata,
-	i.notes, i.rating, i.visibility, v.effective, i.added_at`
+	i.notes, i.rating, i.visibility, v.effective, i.added_at, i.cover_path`
 
 // scanItem reads one item row. Notes are dropped unless forOwner is set, so a public
 // response can never carry them by accident.
-func scanItem(row pgx.Row, forOwner bool) (itemJSON, error) {
+func scanItem(row pgx.Row, forOwner bool, extra ...any) (itemJSON, error) {
 	var it itemJSON
 	var units *int16
-	err := row.Scan(&it.ID, &it.CollectionID, &it.Title, &it.Year, &it.Creator, &it.ExternalIDs,
-		&it.Metadata, &it.Notes, &units, &it.Visibility, &it.EffectiveVisibility, &it.AddedAt)
+	var cover *string
+	dest := append([]any{&it.ID, &it.CollectionID, &it.Title, &it.Year, &it.Creator, &it.ExternalIDs,
+		&it.Metadata, &it.Notes, &units, &it.Visibility, &it.EffectiveVisibility, &it.AddedAt, &cover}, extra...)
+	err := row.Scan(dest...)
 	it.Rating = unitsToRating(units)
+	if cover != nil && len(*cover) >= 12 {
+		u := fmt.Sprintf("/api/items/%d/cover?v=%s", it.ID, (*cover)[:12])
+		it.CoverURL = &u
+	}
 	if !forOwner {
 		it.Notes = ""
 	}
@@ -161,6 +170,14 @@ type itemInput struct {
 	Notes       *string         `json:"notes"`
 	Rating      json.RawMessage `json:"rating"` // stars, or null to clear
 	Visibility  *string         `json:"visibility"`
+	// Lookup (create only) names a metadata-provider record to enrich the item with.
+	// The server re-fetches it from the provider; it never trusts client-supplied URLs.
+	Lookup *lookupRef `json:"lookup"`
+}
+
+type lookupRef struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
 }
 
 // parsed holds validated column values; clearYear/clearRating distinguish an
@@ -230,12 +247,13 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	owns, err := s.ownsCollection(r.Context(), cid, userFrom(r.Context()).ID)
+	u := userFrom(r.Context())
+	ctype, err := s.collectionType(r.Context(), cid, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if !owns {
+	if ctype == "" {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -248,38 +266,96 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
+
+	var enrich *providers.Result
+	if in.Lookup != nil {
+		if enrich, ok = s.fetchLookup(w, r, ctype, in.Lookup); !ok {
+			return
+		}
+	}
+
+	// Values the user typed win; the provider fills the gaps.
+	creator, year := "", p.year
+	if in.Creator != nil {
+		creator = *in.Creator
+	}
+	var metaBase, idsBase map[string]any
+	var coverName *string
+	if enrich != nil {
+		if creator == "" {
+			creator = enrich.Creator
+		}
+		if !p.hasYear {
+			year = enrich.Year
+		}
+		metaBase, idsBase = enrich.Metadata, enrich.ExternalIDs
+		if enrich.FullCoverURL != "" {
+			coverName = s.fetchCover(r.Context(), enrich.FullCoverURL)
+		}
+	}
+	metadata, err := mergeObject(metaBase, in.Metadata)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "metadata must be a JSON object")
+		return
+	}
+	externalIDs, err := mergeObject(idsBase, in.ExternalIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "externalIds must be a JSON object")
+		return
+	}
+
 	vis := "inherit" // items follow their collection unless overridden
 	if in.Visibility != nil {
 		vis = *in.Visibility
 	}
-	str := func(v *string) string {
-		if v == nil {
-			return ""
-		}
-		return *v
-	}
-	obj := func(raw json.RawMessage) []byte {
-		if len(raw) == 0 {
-			return []byte(`{}`)
-		}
-		return raw
+	notes := ""
+	if in.Notes != nil {
+		notes = *in.Notes
 	}
 	var id int64
 	err = s.pool.QueryRow(r.Context(),
-		`INSERT INTO items (collection_id, title, year, creator, external_ids, metadata, notes, rating, visibility)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-		cid, *in.Title, p.year, str(in.Creator), obj(in.ExternalIDs), obj(in.Metadata),
-		str(in.Notes), p.rating, vis).Scan(&id)
+		`INSERT INTO items (collection_id, title, year, creator, external_ids, metadata, notes, rating, visibility, cover_path)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		cid, *in.Title, year, creator, externalIDs, metadata, notes, p.rating, vis, coverName).Scan(&id)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	it, err := s.getOwnedItem(r.Context(), id, userFrom(r.Context()).ID)
+	it, err := s.getOwnedItem(r.Context(), id, u.ID)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, it)
+}
+
+// collectionType returns the type of a collection the user owns, or "" if there is none.
+func (s *Server) collectionType(ctx context.Context, collectionID, userID int64) (string, error) {
+	var t string
+	err := s.pool.QueryRow(ctx,
+		`SELECT type FROM collections WHERE id=$1 AND owner_id=$2`, collectionID, userID).Scan(&t)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return t, err
+}
+
+// mergeObject overlays the user's JSON object on provider-supplied values.
+func mergeObject(base map[string]any, override json.RawMessage) ([]byte, error) {
+	out := map[string]any{}
+	for k, v := range base {
+		out[k] = v
+	}
+	if len(override) > 0 {
+		var o map[string]any
+		if err := json.Unmarshal(override, &o); err != nil || o == nil {
+			return nil, errors.New("not an object")
+		}
+		for k, v := range o {
+			out[k] = v
+		}
+	}
+	return json.Marshal(out)
 }
 
 func (s *Server) getOwnedItem(ctx context.Context, id, userID int64) (itemJSON, error) {
@@ -313,6 +389,10 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	var in itemInput
 	if !decode(w, r, &in) {
+		return
+	}
+	if in.Lookup != nil {
+		writeError(w, http.StatusBadRequest, "lookup is only supported when creating an item")
 		return
 	}
 	p, msg := in.validate(false)
