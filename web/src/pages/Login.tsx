@@ -19,9 +19,14 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
+  // The first account on a fresh server is always created through the registration form,
+  // whichever tab the user is "on".
+  const needsSetup = cfg.data?.needsSetup ?? false;
+  const registering = mode === "register" || needsSetup;
+
   const submit = useMutation({
     mutationFn: () =>
-      mode === "login" ? api.login(username, password) : api.register(username, email, password),
+      registering ? api.register(username, email, password) : api.login(username, password),
     onSuccess: (u) => {
       qc.setQueryData(["me"], u);
       navigate(from, { replace: true });
@@ -31,9 +36,7 @@ export default function Login() {
 
   if (user) return <Navigate to="/" replace />;
 
-  const needsSetup = cfg.data?.needsSetup ?? false;
   const canRegister = cfg.data?.registrationOpen ?? false;
-  const registering = mode === "register" || needsSetup;
 
   return (
     <div className="mx-auto max-w-sm pt-6 sm:pt-12">

@@ -54,6 +54,18 @@ func TestSPAHandler(t *testing.T) {
 	}
 }
 
+func TestSPAHandlerWithoutBuiltFrontend(t *testing.T) {
+	// A dev checkout has only the .gitkeep placeholder: say so instead of listing the directory.
+	h := SPAHandler(fstest.MapFS{".gitkeep": {}})
+	for _, p := range []string{"/", "/u/alice"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != 404 || !strings.Contains(w.Body.String(), "hasn't been built") || strings.Contains(w.Body.String(), "gitkeep") {
+			t.Errorf("%s: got %d %q", p, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestSecurityHeaders(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
 	for _, https := range []bool{false, true} {

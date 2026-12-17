@@ -73,12 +73,16 @@ func SPAHandler(fsys fs.FS) http.Handler {
 		switch {
 		case err == nil && !info.IsDir():
 			// a real file
-		case path.Ext(p) != "":
+		case p == "index.html" || path.Ext(p) == "": // the app shell itself, or a client-side route
+			if _, err := fs.Stat(fsys, "index.html"); err != nil {
+				http.Error(w, "The web interface hasn't been built. Run `npm run build` in web/ (or use the Docker image).", http.StatusNotFound)
+				return
+			}
+			r.URL.Path = "/" // serve the app shell
+			p = "index.html"
+		default: // a missing file (stale script, icon...): a real 404, not HTML
 			http.NotFound(w, r)
 			return
-		default:
-			r.URL.Path = "/" // client-side route: serve the app shell
-			p = "index.html"
 		}
 		if strings.HasPrefix(p, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

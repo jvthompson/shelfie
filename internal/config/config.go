@@ -10,7 +10,6 @@ import (
 type Config struct {
 	Addr              string
 	DatabaseURL       string
-	SecretKey         string
 	DataDir           string
 	PublicURL         string
 	TMDBAPIKey        string
@@ -44,7 +43,6 @@ func Load() (*Config, error) {
 	c := &Config{
 		Addr:              getenv("SHELFIE_ADDR", ":8080"),
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		SecretKey:         os.Getenv("SECRET_KEY"),
 		DataDir:           getenv("DATA_DIR", "/data"),
 		PublicURL:         getenv("PUBLIC_URL", "http://localhost:8080"),
 		TMDBAPIKey:        os.Getenv("TMDB_API_KEY"),
@@ -56,9 +54,6 @@ func Load() (*Config, error) {
 	}
 	if c.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL is required")
-	}
-	if len(c.SecretKey) < 32 {
-		return nil, errors.New("SECRET_KEY is required and must be at least 32 characters")
 	}
 	return c, nil
 }

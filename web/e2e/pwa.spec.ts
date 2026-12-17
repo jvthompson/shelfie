@@ -14,8 +14,11 @@ function watchProblems(page: Page) {
 
 async function register(page: Page, name: string) {
   await page.goto("/login");
+  // Wait for the page to settle: either the "Create an account" link (a server that already has
+  // users) or the registration form itself (a brand-new server in first-run setup mode).
   const create = page.getByRole("button", { name: "Create an account" });
-  if (await create.isVisible().catch(() => false)) await create.click();
+  await expect(create.or(page.getByRole("button", { name: "Create account", exact: true }))).toBeVisible();
+  if (await create.isVisible()) await create.click();
   await page.getByLabel("Username").fill(name);
   await page.getByLabel("Email").fill(`${name}@example.com`);
   await page.getByLabel("Password").fill("password123");

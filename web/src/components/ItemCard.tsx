@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { CollectionType, Item } from "../api";
 import { typeIcon } from "../lib";
@@ -14,11 +15,20 @@ interface Props {
 }
 
 export default function ItemCard({ item, type, onOpen, href }: Props) {
+  // If the image file is missing (e.g. after a partial restore), show the placeholder
+  // instead of a broken-image icon.
+  const [coverFailed, setCoverFailed] = useState(false);
   const body = (
     <>
       <div className="flex aspect-[2/3] items-center justify-center overflow-hidden rounded-t-xl bg-gradient-to-br from-slate-200 to-slate-300 text-4xl dark:from-slate-800 dark:to-slate-900">
-        {item.coverUrl ? (
-          <img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        {item.coverUrl && !coverFailed ? (
+          <img
+            src={item.coverUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setCoverFailed(true)}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <span aria-hidden>{typeIcon[type]}</span>
         )}
